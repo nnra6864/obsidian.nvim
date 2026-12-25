@@ -964,6 +964,45 @@ T["completion"]["disambiguates every named-note heading without duplicating its 
   }, links)
 end
 
+T["completion"]["completes named-note headings from the cache"] = function()
+  local files = h.mock_vault_contents(child.Obsidian.dir, {
+    ["source.md"] = "",
+    ["target.md"] = "---\naliases: [Élan]\n---\n# Parent\n\n## Child\n\n# Other",
+    ["dir/nested.md"] = "# Child",
+    ["mention.md"] = "# Child\n\ntarget élan dir/nested",
+  })
+  h.child_setup_cache(child)
+  child.cmd("edit " .. files["source.md"])
+  child.lua [[
+    require("obsidian.search").find_notes_async = function()
+      error "filesystem note search should not run"
+    end
+  ]]
+
+  local function complete(text)
+    child.api.nvim_buf_set_lines(0, 0, -1, false, { text })
+    local links = {}
+    for _, item in ipairs(run_completion(0, #text).items) do
+      if not item.command then
+        links[#links + 1] = item.textEdit.newText
+      end
+    end
+    table.sort(links)
+    return links
+  end
+
+  -- mention.md contains the names below, but isn't called any of them.
+  eq({ "[[target#Child]]", "[[target#Child|Élan ❯ Child]]" }, complete "[[target#chi")
+  eq({ "[[target#Other]]", "[[target#Other|Élan ❯ Other]]" }, complete "[[élan#oth")
+  eq(true, vim.list_contains(complete "[[target#parent#chi", "[[target#Parent#Child]]"))
+  eq({ "[[nested#Child]]" }, complete "[[dir/nested#chi")
+
+  child.cmd("edit " .. files["target.md"])
+  child.api.nvim_buf_set_lines(0, -1, -1, false, { "# Unsaved" })
+  child.cmd("buffer " .. files["source.md"])
+  eq(true, vim.list_contains(complete "[[target#uns", "[[target#Unsaved]]"))
+end
+
 T["completion"]["lists vault headings with an empty query"] = function()
   h.mock_vault_contents(child.Obsidian.dir, {
     ["source.md"] = "[[##",
@@ -2360,6 +2399,49 @@ T["completion"]["preserves trailing whitespace in the target block"] = function(
   end)
   assert(target_line, "target paragraph disappeared")
   assert(target_line:match "^Trailing paragraph   %^[0-9a-f]+$", "target whitespace was not preserved")
+end
+
+local function tag_completions(line, character)
+  local texts = vim.tbl_map(function(item)
+    return item.textEdit.newText
+  end, run_completion(line, character).items)
+  table.sort(texts)
+  return texts
+end
+
+T["completion"]["lists unused tags on an empty frontmatter tags: item"] = function()
+  h.mock_vault_contents(child.Obsidian.dir, {
+    ["test.md"] = "---\ntags:\n  - note\n  - \n---\n#inline",
+    ["tagged.md"] = "---\ntags:\n  - Note\n  - todo\n---\n#project",
+  })
+
+  child.cmd("edit " .. tostring(child.Obsidian.dir / "test.md"))
+  eq({ "inline", "project", "todo" }, tag_completions(3, 4))
+end
+
+T["completion"]["does not suggest the tag being typed"] = function()
+  h.mock_vault_contents(child.Obsidian.dir, {
+    ["test.md"] = "---\ntags:\n  - ta\n---\n#talk",
+    ["tagged.md"] = "#task",
+  })
+
+  child.cmd("edit " .. tostring(child.Obsidian.dir / "test.md"))
+  eq({ "talk", "task" }, tag_completions(2, 6))
+  child.api.nvim_buf_set_lines(0, 2, -1, false, { "  - other", "---", "#talk #ta" })
+  eq({ "#talk", "#task" }, tag_completions(4, 9))
+end
+
+T["completion"]["adds the missing space after a bare frontmatter list marker"] = function()
+  h.mock_vault_contents(child.Obsidian.dir, {
+    ["test.md"] = "---\ntags:\n  -\n---\n",
+    ["tagged.md"] = "#task",
+  })
+
+  child.cmd("edit " .. tostring(child.Obsidian.dir / "test.md"))
+  local items = run_completion(2, 3).items
+  eq(1, #items)
+  accept_completion(items[1])
+  eq("  - task", child.api.nvim_buf_get_lines(0, 2, 3, false)[1])
 end
 
 T["completion"]["returns items for tag trigger"] = function()

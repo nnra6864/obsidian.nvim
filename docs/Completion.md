@@ -14,6 +14,8 @@ Reference completion supports Obsidian's vault-wide searches:
 - `[[##query` searches headings across the vault.
 - `[[^^query` searches blocks across the vault.
 
+An empty item in a frontmatter `tags:` list suggests every tag regardless of `completion.min_chars`, except those the note already lists.
+
 ## Link targets
 
 Ordinary `[[query` completion includes notes, aliases, attachments and unresolved targets by default, with or without the [[Cache]]. It shares a reference index with quick switch, but `quick_switch` settings only affect the picker.
@@ -24,7 +26,7 @@ Ordinary `[[query` completion includes notes, aliases, attachments and unresolve
 
 When metadata or a complete reference index is available, the completion engine receives the full candidate set for client-side fuzzy matching. Otherwise, the plugin searches for matching notes and reads their identifiers on demand. `completion.min_chars` controls when candidates first appear.
 
-Vault-wide heading search also uses the metadata cache when it is enabled and ready, and otherwise falls back to the filesystem/ripgrep search path. Loaded buffers replace cached or on-disk data so unsaved headings can be completed. Heading and block searches remain query-filtered by obsidian.nvim because their candidate sets can be much larger than the note list.
+Vault-wide heading search also uses the metadata cache when it is enabled and ready, and otherwise falls back to the filesystem/ripgrep search path. `[[note#heading` does the same; with the cache it matches notes by file name, path, ID or alias rather than by content. Loaded buffers replace cached or on-disk data so unsaved headings can be completed. Heading and block searches remain query-filtered by obsidian.nvim because their candidate sets can be much larger than the note list.
 
 For blink.cmp, if you have a dedicated `per_filetype` config for markdown, LSP completion will not attach, use:
 
